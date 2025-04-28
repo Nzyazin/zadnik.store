@@ -18,51 +18,41 @@ import (
 	"github.com/Nzyazin/zadnik.store/internal/broker"
 )
 
-func main() {
-	gin.SetMode(gin.ReleaseMode)
-	// Загружаем .env файл
+func loadConfig() (*gateway.ServerConfig, error) {
 	err := godotenv.Load(filepath.Join("internal", "gateway", "config", ".env-gateway"))
 	if err != nil {
-		log.Fatalf("Error loading .env file: %v", err)
+		return nil, err
 	}
 
 	portStrSMTP := os.Getenv("EMAIL_SMTP_PORT")
 	portSMTP, err := strconv.Atoi(portStrSMTP)
 	if err != nil {
-		portSMTP = 587 // Значение по умолчанию, если преобразование не удалось
+		portSMTP = 587 // Значение по умолчанию
 	}
 
-	// Создаем конфигурацию
-	cfg := &gateway.ServerConfig{
-		AuthServiceAddr: os.Getenv("AUTH_SERVICE_ADDRESS"),
-		ProductServiceAddr: os.Getenv("PRODUCT_SERVICE_ADDRESS"),
+	return &gateway.ServerConfig{
+		AuthServiceAddr:      os.Getenv("AUTH_SERVICE_ADDRESS"),
+		ProductServiceAddr:   os.Getenv("PRODUCT_SERVICE_ADDRESS"),
 		ProductServiceAPIKey: os.Getenv("PRODUCT_SERVICE_API_KEY"),
-		UseHTTPS: os.Getenv("USE_HTTPS") == "true",
+		UseHTTPS:             os.Getenv("USE_HTTPS") == "true",
 		RabbitMQ: broker.RabbitMQConfig{
-			URL: os.Getenv("RABBITMQ_URL"),
+			URL:         os.Getenv("RABBITMQ_URL"),
 			LogFilePath: os.Getenv("LOG_FILE"),
 		},
-		Development:    os.Getenv("DEVELOPMENT") == "true",
+		Development: os.Getenv("DEVELOPMENT") == "true",
 		SMTPConfig: gateway.SMTPConfig{
-			Host: os.Getenv("EMAIL_SMTP_HOST"),
-			Port: portSMTP,
-			From: os.Getenv("EMAIL_FROM"),
+			Host:     os.Getenv("EMAIL_SMTP_HOST"),
+			Port:     portSMTP,
+			From:     os.Getenv("EMAIL_FROM"),
 			Password: os.Getenv("EMAIL_PASSWORD"),
 		},
 		CertFile: os.Getenv("CERT_FILE"),
-		KeyFile: os.Getenv("KEY_FILE"),
+		KeyFile:  os.Getenv("KEY_FILE"),
 		LOG_FILE: os.Getenv("LOG_FILE"),
-	}
+	}, nil
+}
 
-	logger := common.NewSimpleLogger(&common.LogConfig{FilePath: cfg.LOG_FILE})
-
-	// Создаем сервер
-	server, err := gateway.NewServer(cfg)
-	if err != nil {
-		log.Fatalf("Failed to create server: %v", err)
-	}
-
-	// Запускаем сервер
+func startServer(server *gateway.Server, cfg *gateway.ServerConfig, logger common.Logger) {
 	port := os.Getenv("GATEWAY_PORT")
 	gatewayHost := os.Getenv("GATEWAY_HOST")
 	if gatewayHost == "" {
@@ -88,9 +78,6 @@ func main() {
 		}
 	}
 
-	sigChan := make(chan os.Signal, 1)
-	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
-
 	if useHTTPS && cfg.CertFile != "" && cfg.KeyFile != "" {
 		srv := gateway.RunHTTPRedirect(":" + httpPort, gatewayHost)
 		defer srv.Shutdown(context.Background())
@@ -98,7 +85,7 @@ func main() {
 		logger.Infof("Starting HTTPS gateway server on %s:%s\n", gatewayHost, httpsPort)
 		logger.Infof("HTTP to HTTPS redirect active on port %s\n", httpPort)
 		go func() {
-			if err := server.RunWithTLS(gatewayHost + ":" + httpsPort, cfg.CertFile, cfg.KeyFile); err != nil && err != http.ErrServerClosed {
+			if err := server.RunWithTLS(gatewayHost+":"+httpsPort, cfg.CertFile, cfg.KeyFile); err != nil && err != http.ErrServerClosed {
 				log.Fatalf("Failed to run server: %v", err)
 			}
 		}()
@@ -110,6 +97,28 @@ func main() {
 			}
 		}()
 	}
+}
+
+func main() {
+	gin.SetMode(gin.ReleaseMode)
+	// Загружаем .env файл
+	cfg, err := loadConfig()
+	if err != nil {
+		log.Fatalf("Error loading config: %v", err)
+	}
+
+	logger := common.NewSimpleLogger(&common.LogConfig{FilePath: cfg.LOG_FILE})
+
+	// Создаем сервер
+	server, err := gateway.NewServer(cfg)
+	if err != nil {
+		log.Fatalf("Failed to create server: %v", err)
+	}
+
+	startServer(server, cfg, logger)
+
+	sigChan := make(chan os.Signal, 1)
+	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
 
 	<-sigChan
 

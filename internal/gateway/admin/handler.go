@@ -46,6 +46,7 @@ func NewHandler(
 	productServiceUrl string,
 	productServiceAPIKey string,
 	messageBroker broker.MessageBroker,
+	logFilePath string,
 ) *Handler {
 	return &Handler{
 		authService:          authService,
@@ -55,7 +56,7 @@ func NewHandler(
 		httpClient: &http.Client{
 			Timeout: time.Second * 9,
 		},
-		logger:        common.NewSimpleLogger(),
+		logger:        common.NewSimpleLogger(&common.LogConfig{FilePath: logFilePath}),
 		messageBroker: messageBroker,
 	}
 }

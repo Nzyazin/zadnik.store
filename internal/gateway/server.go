@@ -164,7 +164,7 @@ func NewServer(cfg *ServerConfig) (*Server, error) {
 	if !strings.HasPrefix(productServiceUrl, "http://") && !strings.HasPrefix(productServiceUrl, "https://") {
 		productServiceUrl = fmt.Sprintf("%s://%s", protocol, cfg.ProductServiceAddr)
 	}
-	adminHandler := admin.NewHandler(authService, adminTemplates, productServiceUrl, cfg.ProductServiceAPIKey, messageBroker)
+	adminHandler := admin.NewHandler(authService, adminTemplates, productServiceUrl, cfg.ProductServiceAPIKey, messageBroker, cfg.LOG_FILE)
 	clientHandler := client.NewHandler(clientTemplates, productServiceUrl, cfg.ProductServiceAPIKey, emailSender)
 	clientHandler.RegisterRoutes(s.router)
 	adminHandler.RegisterRoutes(s.router)
